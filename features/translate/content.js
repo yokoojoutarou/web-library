@@ -102,11 +102,15 @@
         return '';
     }
 
-    function getCurrentSelectionText() {
+    function getSelectedTranslationText() {
         const selection = window.getSelection();
-        const windowSelectionText = selection ? selection.toString() : '';
-        const elementSelectionText = extractActiveElementSelection();
-        const merged = normalizeText(windowSelectionText || elementSelectionText);
+        if (document.activeElement?.matches('input, textarea')) return selection?.toString().trim() || '';
+        if (!selection?.rangeCount) return '';
+        return globalThis.webLibrarySelectionText(selection.getRangeAt(0)).trim();
+    }
+
+    function getCurrentSelectionText() {
+        const merged = normalizeText(getSelectedTranslationText() || extractActiveElementSelection());
         return merged.slice(0, MAX_SELECTION_CHARS);
     }
 
@@ -314,8 +318,8 @@
             && range.endContainer === other.endContainer && range.endOffset === other.endOffset;
     }
 
-    async function showSelectionTranslation(range) {
-        if (!range || !popupPreferences.selectionPopupEnabled || !isContextAlive || !isRuntimeAvailable()) return;
+    async function showSelectionTranslation(range, text) {
+        if (!range || !text || !popupPreferences.selectionPopupEnabled || !isContextAlive || !isRuntimeAvailable()) return;
         if (translationPopup && sameSelection(translationPopup.range, range)) return;
         dismissTranslationPopup();
 
@@ -349,7 +353,6 @@
         translationPopup = popup;
         positionTranslationPopup(popup);
 
-        const text = range.toString().trim();
         let result;
         try {
             const response = await chrome.runtime.sendMessage({
@@ -363,7 +366,8 @@
             markContextInvalidated(error, 'selection_translation');
         }
         if (translationPopup !== popup) return;
-        if (text !== window.getSelection()?.toString().trim()) {
+        if (!sameSelection(popup.range, getValidSelectionRange({ allowHighlights: true }))
+            || text !== getSelectedTranslationText()) {
             dismissTranslationPopup();
             return;
         }
@@ -406,15 +410,19 @@
             const actionBtn = event.target.closest('button[data-action]');
             if (!actionBtn) return;
             const action = actionBtn.dataset.action;
+            if (action === 'translate' && popupPreferences.selectionPopupEnabled) {
+                if (event.isTrusted) {
+                    showSelectionTranslation(getValidSelectionRange({ allowHighlights: true }), getSelectedTranslationText());
+                }
+                hideSelectionPalette();
+                return;
+            }
+
             const text = getCurrentSelectionText();
             if (!text) return;
 
             if (action === 'translate') {
-                if (popupPreferences.selectionPopupEnabled) {
-                    if (event.isTrusted) showSelectionTranslation(getValidSelectionRange({ allowHighlights: true }));
-                } else {
-                    chrome.runtime.sendMessage({ type: 'QUICK_TRANSLATE', text }).catch(() => { });
-                }
+                chrome.runtime.sendMessage({ type: 'QUICK_TRANSLATE', text }).catch(() => { });
                 hideSelectionPalette();
             } else if (action === 'ai') {
                 chrome.runtime.sendMessage({ type: 'QUICK_AI_ASK', text }).catch(() => { });
@@ -828,7 +836,7 @@
         }
 
         const range = selection.getRangeAt(0);
-        if (range.collapsed || !range.toString().trim()) {
+        if (range.collapsed || (!allowHighlights && !range.toString().trim())) {
             return null;
         }
 
@@ -1103,11 +1111,11 @@
         const generation = popupGeneration;
         debounceTimer = setTimeout(() => {
             if (document.activeElement?.matches('input[type="password"]')) return;
-            const text = window.getSelection()?.toString().trim();
+            const text = getSelectedTranslationText();
             if (!text) return;
             sendSelectedText(text, trigger);
             if (range && generation === popupGeneration && sameSelection(range, getValidSelectionRange({ allowHighlights: true }))) {
-                showSelectionTranslation(range);
+                showSelectionTranslation(range, text);
             }
         }, delay);
     }

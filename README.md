@@ -77,6 +77,7 @@ deepl-translate-extension/
 │   │   └── sidepanel/
 │   │       └── library-panel.js # Library UI logic (folders/sites/notes)
 │   └── translate/
+│       ├── selection-text.js # Extract selected prose and inline math
 │       ├── content.js # Content script — text selection detection
 │       └── sidepanel/
 │           ├── sidepanel.html # Side panel UI
