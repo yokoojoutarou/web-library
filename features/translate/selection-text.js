@@ -69,7 +69,23 @@
         return range.comparePoint(first, 0) === 0 && range.comparePoint(last, last.length) === 0;
     }
 
+    function latexForCompleteEquation(math, range) {
+        const semantics = math.querySelector(':scope > semantics');
+        const presentation = semantics?.firstElementChild || math;
+        // arXiv publishes the TeX alongside its visual MathML. Linearizing the glyphs
+        // can discard information, including bold vectors, limits, and matrix layout.
+        const source = math.getAttribute('alttext')?.trim()
+            || semantics?.querySelector(':scope > annotation[encoding="application/x-tex" i]')?.textContent.trim();
+        if (!source) return '';
+        if (!covers(range, math) && !covers(range, presentation) && !coversVisualText(range, presentation)) return '';
+        return source.replace(/\s+/g, ' ');
+    }
+
     function readFormula(element, range) {
+        if (element.matches('math.ltx_Math, math.ltx_math_unparsed')) {
+            const latex = latexForCompleteEquation(element, range);
+            if (latex) return latex;
+        }
         const math = element.matches('math') ? element : element.querySelector('math');
         const visual = element.querySelector('.katex-html, mjx-math, svg');
         const whole = covers(range, element)

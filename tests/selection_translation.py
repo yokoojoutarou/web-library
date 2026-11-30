@@ -125,6 +125,18 @@ def main():
             ("<p>First <em>paragraph</em>.</p><p>Second paragraph.</p>", r"First paragraph\.\n+Second paragraph\."),
         ]:
             check_selection(article, panel, source, expected)
+        # Reduced arXiv LaTeXML cases: bold x in 2402.16746v1 (S1.E1.x1.m1)
+        # and limits in an ltx_math_unparsed equation (A1.Ex15.m1).
+        vector = r'\nabla_{\textbf{x}}'
+        gradient = ('<msub><mo>∇</mo><mtext class="ltx_mathvariant_bold">x</mtext></msub>')
+        limits = r'\sum_{i=1}^{N}'
+        for class_name, tex, presentation in [
+            ("ltx_Math", vector, gradient),
+            ("ltx_math_unparsed", limits, "<munderover><mo>∑</mo><mtext>i=1</mtext><mi>N</mi></munderover>"),
+        ]:
+            math = (f'<math class="{class_name}" alttext="{tex}"><semantics>{presentation}'
+                    f'<annotation encoding="application/x-tex">{tex}</annotation></semantics></math>')
+            check_selection(article, panel, f"<p>Use {math} here.</p>", re.escape(f"Use {tex} here."))
         check_selection(article, panel, f"<p>Compute {CHTML} now.</p>", r"Compute x\+y now\.")
         mixed = "<p>Before " + article.evaluate("katex.renderToString('x+y')") + " after.</p>"
         check_selection(article, panel, mixed, r"Before x", ("end", "x", 1))
