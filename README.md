@@ -56,6 +56,10 @@ Sign up for a free account at [deepl.com/pro](https://www.deepl.com/pro#develope
 3. Translation runs instantly (when Auto-translate is on)
 4. Or type/paste text manually and press **Translate**
 
+### Translate below the selection
+
+To keep another browser sidebar (such as ChatGPT) open, enable **Show translation below selected text** in the extension settings and click **Save**. The option is off by default. After configuring your DeepL key and target language, return to the webpage and select a passage. The translation appears beside the selection without opening the extension sidebar. Press **Esc** to dismiss it. To turn it off, clear the same checkbox and save.
+
 ## File Structure
 
 ```text
