@@ -14,6 +14,7 @@
     const targetLang = document.getElementById('targetLang');
     const swapLangsBtn = document.getElementById('swapLangsBtn');
     const autoTranslate = document.getElementById('autoTranslate');
+    const selectionPopupEnabled = document.getElementById('selectionPopupEnabled');
     const settingsBtn = document.getElementById('settingsBtn');
     const settingsModal = document.getElementById('settingsModal');
     const closeModalBtn = document.getElementById('closeModalBtn');
@@ -65,7 +66,7 @@
         const [settings, sessionParams] = await Promise.all([
             chrome.storage.local.get([
                 'apiKey', 'apiType', 'targetLang', 'sourceLang', 'autoTranslate', 'workspaceMode',
-                'aiProvider', 'aiApiKeys', 'aiModels', ACTION_ORDER_KEY
+                'selectionPopupEnabled', 'aiProvider', 'aiApiKeys', 'aiModels', ACTION_ORDER_KEY
             ]),
             chrome.storage.session.get(['pendingSidebarAction'])
         ]);
@@ -87,6 +88,7 @@
         if (settings.autoTranslate !== undefined) {
             autoTranslate.checked = settings.autoTranslate;
         }
+        selectionPopupEnabled.checked = settings.selectionPopupEnabled === true;
 
         const aiProvider = settings.aiProvider || 'openai';
         aiProviderSelect.value = aiProvider;
@@ -578,6 +580,7 @@
         await chrome.storage.local.set({
             apiKey,
             apiType,
+            selectionPopupEnabled: selectionPopupEnabled.checked,
             aiProvider,
             aiApiKeys,
             aiModels,

@@ -1565,6 +1565,11 @@ body {
   background: var(--accent);
 }
 
+.toggle-switch input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ===== MODAL ===== */
 .modal {
   position: fixed;
@@ -1593,6 +1598,8 @@ body {
   position: relative;
   width: calc(100% - 32px);
   max-width: 400px;
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius);

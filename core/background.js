@@ -177,18 +177,36 @@ async function handleDbOperation(operation, payload = {}, sender) {
   return handler(repo, payload || {});
 }
 
-/**
- * Call the DeepL API to translate text
- */
-async function handleTranslation(text, targetLang, sourceLang) {
-  const settings = await chrome.storage.local.get(['apiKey', 'apiType']);
-  const apiKey = settings.apiKey;
+// The popup and the open translation panel can request the same selection 500 ms apart.
+let recentSelectionTranslation = null;
 
+async function handleTranslation(text, targetLang, sourceLang) {
+  const { apiKey, apiType, selectionPopupEnabled } = await chrome.storage.local.get([
+    'apiKey', 'apiType', 'selectionPopupEnabled',
+  ]);
   if (!apiKey) {
     throw new Error('API key not set. Please configure your DeepL API key in settings.');
   }
 
-  const baseUrl = settings.apiType === 'pro'
+  if (!selectionPopupEnabled) {
+    return requestDeepLTranslation(text, targetLang, sourceLang, apiKey, apiType);
+  }
+
+  const key = JSON.stringify([text, sourceLang, targetLang, apiKey, apiType]);
+  if (recentSelectionTranslation?.key === key) return recentSelectionTranslation.promise;
+
+  const promise = requestDeepLTranslation(text, targetLang, sourceLang, apiKey, apiType);
+  const entry = { key, promise };
+  recentSelectionTranslation = entry;
+  const forget = () => {
+    if (recentSelectionTranslation === entry) recentSelectionTranslation = null;
+  };
+  promise.then(() => setTimeout(forget, 1000), forget);
+  return promise;
+}
+
+async function requestDeepLTranslation(text, targetLang, sourceLang, apiKey, apiType) {
+  const baseUrl = apiType === 'pro'
     ? 'https://api.deepl.com/v2/translate'
     : 'https://api-free.deepl.com/v2/translate';
 
