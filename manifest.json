@@ -19,6 +19,10 @@
   "side_panel": {
     "default_path": "features/translate/sidepanel/sidepanel.html"
   },
+  "options_ui": {
+    "page": "features/translate/options.html",
+    "open_in_tab": false
+  },
   "background": {
     "service_worker": "core/background.js"
   },

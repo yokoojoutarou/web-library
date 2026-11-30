@@ -471,6 +471,12 @@
         chrome.storage.local.set({ autoTranslate: autoTranslate.checked });
     });
 
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.selectionPopupEnabled) {
+            selectionPopupEnabled.checked = changes.selectionPopupEnabled.newValue === true;
+        }
+    });
+
     aiProviderSelect.addEventListener('change', async () => {
         const selectedProvider = aiProviderSelect.value;
         const stored = await chrome.storage.local.get(['aiApiKeys', 'aiModels']);

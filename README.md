@@ -58,7 +58,9 @@ Sign up for a free account at [deepl.com/pro](https://www.deepl.com/pro#develope
 
 ### Translate below the selection
 
-To keep another browser sidebar (such as ChatGPT) open, enable **Show translation below selected text** in the extension settings and click **Save**. The option is off by default. After configuring your DeepL key and target language, return to the webpage and select a passage. The translation appears beside the selection without opening the extension sidebar. Press **Esc** to dismiss it. To turn it off, clear the same checkbox and save.
+Configure your DeepL key and target language in the extension first. To keep another sidebar (such as ChatGPT) open, right-click the Web Library Assistant toolbar icon, choose **Options**, and enable **Show translation below selected text**. This setting is off by default. You can also change it in the extension’s side panel under **Settings → Save**.
+
+Select a passage on a webpage to see its translation below it (or above it near the bottom of the window). Press **Esc** to dismiss the translation. To stop showing translations on the page, clear the same checkbox in **Options**.
 
 ## File Structure
 
