@@ -19,13 +19,17 @@
   "side_panel": {
     "default_path": "features/translate/sidepanel/sidepanel.html"
   },
+  "options_ui": {
+    "page": "features/translate/options.html",
+    "open_in_tab": false
+  },
   "background": {
     "service_worker": "core/background.js"
   },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["features/translate/content.js"]
+      "js": ["features/translate/selection-text.js", "features/translate/content.js"]
     }
   ],
   "action": {

@@ -56,6 +56,12 @@ Sign up for a free account at [deepl.com/pro](https://www.deepl.com/pro#develope
 3. Translation runs instantly (when Auto-translate is on)
 4. Or type/paste text manually and press **Translate**
 
+### Translate below the selection
+
+Configure your DeepL key and target language in the extension first. To keep another sidebar (such as ChatGPT) open, right-click the Web Library Assistant toolbar icon, choose **Options**, and enable **Show translation below selected text**. This setting is off by default. You can also change it in the extension’s side panel under **Settings → Save**.
+
+Select a passage on a webpage to see its translation below it (or above it near the bottom of the window). Press **Esc** to dismiss the translation. To stop showing translations on the page, clear the same checkbox in **Options**.
+
 ## File Structure
 
 ```text
@@ -71,6 +77,7 @@ deepl-translate-extension/
 │   │   └── sidepanel/
 │   │       └── library-panel.js # Library UI logic (folders/sites/notes)
 │   └── translate/
+│       ├── selection-text.js # Extract selected prose and inline math
 │       ├── content.js # Content script — text selection detection
 │       └── sidepanel/
 │           ├── sidepanel.html # Side panel UI

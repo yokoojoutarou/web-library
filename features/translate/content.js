@@ -15,6 +15,10 @@
     const markerCache = new Map();
     let selectionPaletteElement = null;
     let markerActionMenuElement = null;
+    let translationPopup = null;
+    let popupGeneration = 0;
+    const popupDefaults = { selectionPopupEnabled: false, sourceLang: 'auto', targetLang: 'JA' };
+    const popupPreferences = { ...popupDefaults };
     const NOISE_SELECTORS = [
         'script', 'style', 'noscript', 'svg', 'canvas', 'iframe',
         'header', 'footer', 'nav', 'aside',
@@ -98,11 +102,15 @@
         return '';
     }
 
-    function getCurrentSelectionText() {
+    function getSelectedTranslationText() {
         const selection = window.getSelection();
-        const windowSelectionText = selection ? selection.toString() : '';
-        const elementSelectionText = extractActiveElementSelection();
-        const merged = normalizeText(windowSelectionText || elementSelectionText);
+        if (document.activeElement?.matches('input, textarea')) return selection?.toString().trim() || '';
+        if (!selection?.rangeCount) return '';
+        return globalThis.webLibrarySelectionText(selection.getRangeAt(0)).trim();
+    }
+
+    function getCurrentSelectionText() {
+        const merged = normalizeText(getSelectedTranslationText() || extractActiveElementSelection());
         return merged.slice(0, MAX_SELECTION_CHARS);
     }
 
@@ -287,6 +295,86 @@
         document.documentElement.appendChild(style);
     }
 
+    function dismissTranslationPopup() {
+        popupGeneration++;
+        translationPopup?.host.remove();
+        translationPopup = null;
+    }
+
+    function positionTranslationPopup({ host, range }) {
+        const rect = range.getBoundingClientRect();
+        const margin = 8;
+        const viewport = document.compatMode === 'BackCompat' ? document.body : document.documentElement;
+        const maxLeft = viewport.clientWidth - host.offsetWidth - margin;
+        const maxTop = viewport.clientHeight - host.offsetHeight - margin;
+        const below = rect.bottom + margin;
+        const above = rect.top - host.offsetHeight - margin;
+        host.style.left = `${Math.max(margin, Math.min(rect.left, maxLeft))}px`;
+        host.style.top = `${Math.max(margin, Math.min(below <= maxTop ? below : above, maxTop))}px`;
+    }
+
+    function sameSelection(range, other) {
+        return other && range.startContainer === other.startContainer && range.startOffset === other.startOffset
+            && range.endContainer === other.endContainer && range.endOffset === other.endOffset;
+    }
+
+    async function showSelectionTranslation(range, text) {
+        if (!range || !text || !popupPreferences.selectionPopupEnabled || !isContextAlive || !isRuntimeAvailable()) return;
+        if (translationPopup && sameSelection(translationPopup.range, range)) return;
+        dismissTranslationPopup();
+
+        const host = document.createElement('div');
+        host.id = 'deepl-selection-translation';
+        host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; width: max-content; max-width: calc(100vw - 16px);';
+        const shadow = host.attachShadow({ mode: 'open' });
+        shadow.innerHTML = `
+            <style>
+                .card {
+                    box-sizing: border-box; max-width: 360px; max-height: min(240px, calc(100vh - 16px));
+                    overflow: auto; display: flex; align-items: flex-start; gap: 12px;
+                    padding: 10px 12px; border: 1px solid #475569; border-radius: 8px;
+                    background: #111827; color: #f8fafc; box-shadow: 0 6px 20px #0004;
+                    font: 14px/1.5 system-ui, sans-serif; text-align: start;
+                }
+                [role="status"] { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+                button { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; }
+                @media (prefers-reduced-motion: no-preference) {
+                    .card { animation: appear .14s ease-out; }
+                    @keyframes appear { from { opacity: 0; transform: translateY(-4px); } }
+                }
+            </style>
+            <div class="card">
+                <span role="status" dir="auto">翻訳中…</span>
+                <button type="button" aria-label="翻訳を閉じる">×</button>
+            </div>`;
+        shadow.querySelector('button').addEventListener('click', dismissTranslationPopup);
+        document.documentElement.appendChild(host);
+        const popup = { host, range: range.cloneRange() };
+        translationPopup = popup;
+        positionTranslationPopup(popup);
+
+        let result;
+        try {
+            const response = await chrome.runtime.sendMessage({
+                type: 'TRANSLATE',
+                text,
+                sourceLang: popupPreferences.sourceLang,
+                targetLang: popupPreferences.targetLang,
+            });
+            result = response?.success ? response.data.translatedText : response?.error;
+        } catch (error) {
+            markContextInvalidated(error, 'selection_translation');
+        }
+        if (translationPopup !== popup) return;
+        if (!sameSelection(popup.range, getValidSelectionRange({ allowHighlights: true }))
+            || text !== getSelectedTranslationText()) {
+            dismissTranslationPopup();
+            return;
+        }
+        shadow.querySelector('[role="status"]').textContent = result || '翻訳できませんでした。拡張機能の設定を確認してください。';
+        positionTranslationPopup(popup);
+    }
+
     function ensureSelectionPalette() {
         if (selectionPaletteElement) return;
 
@@ -322,6 +410,14 @@
             const actionBtn = event.target.closest('button[data-action]');
             if (!actionBtn) return;
             const action = actionBtn.dataset.action;
+            if (action === 'translate' && popupPreferences.selectionPopupEnabled) {
+                if (event.isTrusted) {
+                    showSelectionTranslation(getValidSelectionRange({ allowHighlights: true }), getSelectedTranslationText());
+                }
+                hideSelectionPalette();
+                return;
+            }
+
             const text = getCurrentSelectionText();
             if (!text) return;
 
@@ -733,14 +829,14 @@
         return range;
     }
 
-    function getValidSelectionRange() {
+    function getValidSelectionRange({ allowHighlights = false } = {}) {
         const selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) {
             return null;
         }
 
         const range = selection.getRangeAt(0);
-        if (range.collapsed || !range.toString().trim()) {
+        if (range.collapsed || (!allowHighlights && !range.toString().trim())) {
             return null;
         }
 
@@ -755,11 +851,13 @@
             return null;
         }
 
-        if (startElement.closest('.deepl-marker-ui,.deepl-marker-highlight,[contenteditable="true"]') || endElement.closest('.deepl-marker-ui,.deepl-marker-highlight,[contenteditable="true"]')) {
+        const blocked = '.deepl-marker-ui,script,style,noscript,textarea,input';
+        if (document.activeElement?.matches('input,textarea') || startElement.isContentEditable || endElement.isContentEditable
+            || startElement.closest(blocked) || endElement.closest(blocked)) {
             return null;
         }
 
-        if (startElement.closest('script,style,noscript,textarea,input') || endElement.closest('script,style,noscript,textarea,input')) {
+        if (!allowHighlights && (startElement.closest('.deepl-marker-highlight') || endElement.closest('.deepl-marker-highlight'))) {
             return null;
         }
 
@@ -990,32 +1088,58 @@
         }
     });
 
-    // Listen for text selection via mouseup
-    document.addEventListener('mouseup', () => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-            const selection = window.getSelection();
-            const text = selection ? selection.toString().trim() : '';
+    chrome.storage.local.get(popupDefaults).then(settings => {
+        Object.assign(popupPreferences, settings);
+    }).catch(error => markContextInvalidated(error, 'popup_preferences'));
 
-            if (text.length > 0) {
-                sendSelectedText(text, 'mouseup');
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local') return;
+        for (const [key, fallback] of Object.entries(popupDefaults)) {
+            if (changes[key]) {
+                popupPreferences[key] = changes[key].newValue ?? fallback;
+                dismissTranslationPopup();
             }
-        }, 250);
+        }
     });
 
-    // Also handle keyboard-based selection (Shift+Arrow keys)
-    document.addEventListener('keyup', (e) => {
-        if (e.shiftKey) {
-            clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(() => {
-                const selection = window.getSelection();
-                const text = selection ? selection.toString().trim() : '';
+    function scheduleSelection(event, trigger, delay) {
+        if (event.target === translationPopup?.host || event.target.closest?.('.deepl-marker-ui')) return;
+        clearTimeout(debounceTimer);
+        const range = event.isTrusted && popupPreferences.selectionPopupEnabled
+            ? getValidSelectionRange({ allowHighlights: true })?.cloneRange() : null;
+        if (translationPopup && !sameSelection(translationPopup.range, range)) dismissTranslationPopup();
+        const generation = popupGeneration;
+        debounceTimer = setTimeout(() => {
+            if (document.activeElement?.matches('input[type="password"]')) return;
+            const text = getSelectedTranslationText();
+            if (!text) return;
+            sendSelectedText(text, trigger);
+            if (range && generation === popupGeneration && sameSelection(range, getValidSelectionRange({ allowHighlights: true }))) {
+                showSelectionTranslation(range, text);
+            }
+        }, delay);
+    }
 
-                if (text.length > 0) {
-                    sendSelectedText(text, 'keyup_shift');
-                }
-            }, 400);
+    document.addEventListener('mouseup', event => {
+        if (event.button === 0) scheduleSelection(event, 'mouseup', 250);
+    });
+    document.addEventListener('keyup', event => {
+        if (event.shiftKey || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')) {
+            scheduleSelection(event, 'keyup_selection', 400);
         }
+    });
+    document.addEventListener('selectionchange', () => {
+        if (translationPopup && !sameSelection(translationPopup.range, getValidSelectionRange({ allowHighlights: true }))) {
+            dismissTranslationPopup();
+        }
+    });
+    document.addEventListener('pointerdown', event => {
+        if (event.target !== translationPopup?.host && !event.target.closest?.('.deepl-marker-ui')) {
+            dismissTranslationPopup();
+        }
+    }, true);
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') dismissTranslationPopup();
     });
 
     // Show selection palette on right-click when text is selected
@@ -1037,11 +1161,13 @@
     window.addEventListener('scroll', () => {
         hideSelectionPalette();
         hideMarkerActionMenu();
+        dismissTranslationPopup();
     }, true);
 
     window.addEventListener('resize', () => {
         hideSelectionPalette();
         hideMarkerActionMenu();
+        dismissTranslationPopup();
     });
 
     ensureMarkerStyles();
